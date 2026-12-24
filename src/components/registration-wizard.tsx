@@ -695,7 +695,7 @@ export default function RegistrationWizard() {
           </label>
 
           <select
-            className"w-full rounded-xl border border-slate-200 bg-white p-3 text-sm"
+            className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm"
             value={packageId}
             onChange={(e) => setPackageId(e.target.value)}
           >
