@@ -1,7 +1,8 @@
+
 "use server";
 
-import { randomBytes } from "crypto";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { randomBytes } from "node:crypto";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { packages } from "@/lib/packages";
 import { registrationSchema } from "@/lib/validations/registration";
 
@@ -36,19 +37,6 @@ function getFileExtension(type: string): string {
   }
 }
 
-async function removeUploadedFile(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  path: string
-) {
-  try {
-    await supabase.storage
-      .from(STORAGE_BUCKET)
-      .remove([path]);
-  } catch (error) {
-    console.error("Failed to remove uploaded file:", error);
-  }
-}
-
 export async function submitRegistration(
   formData: FormData
 ): Promise<RegistrationResult> {
@@ -57,7 +45,9 @@ export async function submitRegistration(
     fullName: String(formData.get("fullName") ?? ""),
     email: String(formData.get("email") ?? ""),
     phonePrimary: String(formData.get("phonePrimary") ?? ""),
-    phoneSecondary: String(formData.get("phoneSecondary") ?? ""),
+    phoneSecondary: String(
+      formData.get("phoneSecondary") ?? ""
+    ),
     latitude: formData.get("latitude"),
     longitude: formData.get("longitude"),
     locationSource: String(
@@ -114,9 +104,9 @@ export async function submitRegistration(
   let uploadedPath: string | null = null;
   let customerId: string | null = null;
 
-  try {
-    const supabase = await createSupabaseServerClient();
+  const supabase = createSupabaseAdminClient();
 
+  try {
     const date = new Date()
       .toISOString()
       .slice(0, 10)
@@ -127,9 +117,10 @@ export async function submitRegistration(
       .toUpperCase()}`;
 
     const extension = getFileExtension(file.type);
+
     uploadedPath = `${reference}/house.${extension}`;
 
-    // Upload foto rumah ke Supabase Storage.
+    // Upload foto rumah ke private Supabase Storage.
     const { error: uploadError } = await supabase.storage
       .from(STORAGE_BUCKET)
       .upload(uploadedPath, file, {
@@ -144,7 +135,7 @@ export async function submitRegistration(
       );
     }
 
-    // Simpan data pelanggan.
+    // Simpan data pelanggan dan ambil ID-nya.
     const { data: customer, error: customerError } =
       await supabase
         .from("customers")
@@ -185,9 +176,7 @@ export async function submitRegistration(
       });
 
     if (registrationError) {
-      throw new Error(
-        registrationError.message
-      );
+      throw new Error(registrationError.message);
     }
 
     return {
@@ -198,43 +187,35 @@ export async function submitRegistration(
         "6285122458298",
     };
   } catch (error) {
-    console.error(
-      "Registration submission failed:",
-      error
-    );
+    console.error("Registration submission failed:", error);
 
-    // Bersihkan foto jika penyimpanan database gagal.
+    // Hapus foto jika proses database gagal.
     if (uploadedPath) {
-      try {
-        const supabase =
-          await createSupabaseServerClient();
+      const { error: storageCleanupError } =
+        await supabase.storage
+          .from(STORAGE_BUCKET)
+          .remove([uploadedPath]);
 
-        await removeUploadedFile(
-          supabase,
-          uploadedPath
-        );
-      } catch (cleanupError) {
+      if (storageCleanupError) {
         console.error(
           "Storage cleanup failed:",
-          cleanupError
+          storageCleanupError.message
         );
       }
     }
 
-    // Bersihkan data pelanggan jika sudah terbuat.
+    // Hapus data pelanggan jika sudah terbuat.
     if (customerId) {
-      try {
-        const supabase =
-          await createSupabaseServerClient();
-
+      const { error: customerCleanupError } =
         await supabase
           .from("customers")
           .delete()
           .eq("id", customerId);
-      } catch (cleanupError) {
+
+      if (customerCleanupError) {
         console.error(
           "Customer cleanup failed:",
-          cleanupError
+          customerCleanupError.message
         );
       }
     }
@@ -242,9 +223,7 @@ export async function submitRegistration(
     return {
       ok: false,
       error:
-        error instanceof Error
-          ? error.message
-          : "Pendaftaran gagal diproses. Silakan coba kembali.",
+        "Pendaftaran gagal diproses. Silakan coba kembali.",
     };
   }
 }
