@@ -24,7 +24,7 @@ export default function HomePage() {
               <House size={23} strokeWidth={2.8} />
             </span>
             <span>
-              Dims Internet
+              Internet Rumah
               <small>IndiHome</small>
             </span>
           </Link>
