@@ -1,6 +1,6 @@
-# Dims Internet — Next.js Public Website
+# Internet Indihome — Next.js Public Website
 
-Fondasi Next.js untuk website publik Dims Internet / pendaftaran IndiHome. Fokus rilis ini adalah **end-user website**: homepage, daftar paket, wizard pendaftaran, lokasi, upload foto, penyimpanan Supabase, dan konfirmasi WhatsApp.
+Fondasi Next.js untuk website publik Internet / pendaftaran IndiHome. Fokus rilis ini adalah **end-user website**: homepage, daftar paket, wizard pendaftaran, lokasi, upload foto, penyimpanan Supabase, dan konfirmasi WhatsApp.
 
 ## Stack
 
@@ -22,8 +22,8 @@ Fondasi Next.js untuk website publik Dims Internet / pendaftaran IndiHome. Fokus
   - 200 Mbps — Rp577.000/bulan
 - Wizard pendaftaran 4 langkah: data diri, lokasi, foto rumah, review.
 - GPS browser, IP geolocation, koordinat manual, validasi rentang koordinat.
-- Validasi foto JPG/PNG/WebP maksimal 5 MB.
-- Server action menyimpan customer, registration, dan foto ke Supabase.
+- Foto JPG/PNG/WebP hingga 10 MB dikecilkan otomatis di browser (maks. 1600 px, JPEG) dan metadata EXIF terhapus. Server memeriksa tipe asli lewat magic bytes dan membatasi 3,5 MB.
+- Server action menyimpan customer, registration, dan foto ke Supabase memakai service-role key (hanya di server).
 - Nomor referensi pendaftaran.
 - WhatsApp click-to-chat setelah data berhasil disimpan.
 - Tidak ada fallback lokasi palsu.
@@ -45,11 +45,13 @@ Isi `.env.local`:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVER_ONLY_SERVICE_ROLE_KEY
 NEXT_PUBLIC_WHATSAPP_NUMBER=6285122458298
 ```
 
-Jalankan migration `supabase/migrations/0001_public_registration.sql` di Supabase SQL Editor, lalu:
+`SUPABASE_SERVICE_ROLE_KEY` hanya dibaca di server. Jangan beri awalan `NEXT_PUBLIC_`. Anon key tidak lagi dipakai.
+
+Jalankan migration berurutan di Supabase SQL Editor: `0001_public_registration.sql`, lalu `0002_secure_registration.sql`. Migration kedua mencabut policy insert publik, sehingga data hanya bisa masuk lewat server action. Setelah itu:
 
 ```bash
 npm run dev
@@ -80,32 +82,48 @@ src/
     globals.css
     layout.tsx
     page.tsx
-  components/registration-wizard.tsx
+  components/
+    registration-wizard.tsx
+    site-header.tsx
+    wizard/
   lib/
     packages.ts
-    supabase/server.ts
+    supabase/admin.ts
+    validations/fields.ts
     validations/registration.ts
+    image.ts
+    image-type.ts
+    rate-limit.ts
+    whatsapp.ts
+    config.ts
 supabase/migrations/0001_public_registration.sql
+supabase/migrations/0002_secure_registration.sql
 ```
 
-## Security & production hardening sebelum go-live
+## Keamanan
 
-Migration ini adalah baseline awal untuk development. Sebelum menerima data pelanggan secara publik di production:
+Sudah diterapkan:
 
-1. Tambahkan rate limiting / anti-spam pada server action.
-2. Pertimbangkan menyatukan insert customer, registration, dan storage metadata melalui PostgreSQL RPC/transaction agar tidak ada data parsial.
-3. Tambahkan CAPTCHA atau proteksi abuse jika endpoint mulai disalahgunakan.
-4. Perketat policy RLS dan storage. Public tidak boleh membaca data pelanggan/pendaftaran.
-5. Tambahkan mekanisme admin/server-side untuk membaca foto privat menggunakan signed URL.
-6. Jangan pernah menaruh service-role key di variabel `NEXT_PUBLIC_*`.
-7. Tambahkan kebijakan privasi, persetujuan pemrosesan data, dan masa retensi.
-8. Verifikasi aturan penggunaan paket, harga, dan merek sebelum publikasi komersial.
+1. Tulis data hanya lewat server action dengan service-role key. Policy insert anon dicabut di migration 0002.
+2. Honeypot, batas 5 pendaftaran per IP per 10 menit (memori instance), dan batas 3 pendaftaran per email per jam (database).
+3. Tipe foto dicek dari magic bytes, bukan dari tipe yang dikirim browser.
+4. Pesan error database tidak dikirim ke pengguna.
+5. Persetujuan disimpan dengan waktu (`consent_at`).
+
+Masih disarankan sebelum go-live:
+
+1. Rate limit memori tidak dibagi antar instance serverless. Untuk trafik besar pakai store bersama atau CAPTCHA.
+2. Pertimbangkan menyatukan insert ke satu fungsi RPC/transaction agar tidak ada data parsial.
+3. Tambahkan mekanisme admin/server-side untuk membaca foto privat dengan signed URL.
+4. Tambahkan kebijakan privasi dan masa retensi data.
+5. Putar (rotate) key Supabase yang pernah ada di `.env.example` lama, karena masih tersimpan di riwayat git.
+6. Verifikasi harga paket dan penggunaan merek sebelum publikasi komersial.
 
 ## Deploy ke Vercel
 
 1. Push repository ke GitHub.
 2. Import repository di Vercel.
-3. Tambahkan `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, dan `NEXT_PUBLIC_WHATSAPP_NUMBER` pada Environment Variables.
+3. Tambahkan `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (server-only), dan `NEXT_PUBLIC_WHATSAPP_NUMBER` pada Environment Variables.
 4. Deploy.
 5. Pastikan domain production diizinkan untuk penggunaan Supabase dan uji GPS melalui HTTPS.
 
@@ -114,3 +132,4 @@ Migration ini adalah baseline awal untuk development. Sebelum menerima data pela
 - Harga paket dipertahankan dari source repository yang diberikan dan harus diverifikasi sebelum digunakan secara komersial.
 - Nomor WhatsApp default dipertahankan dari source lama: `6285122458298`.
 - Admin dashboard sengaja belum dibuat. Schema awal sudah menyimpan status pendaftaran untuk mendukung pengembangan dashboard di fase berikutnya.
+
