@@ -5,7 +5,7 @@ import SiteHeader from "@/components/site-header";
 import { getWhatsappNumber } from "@/lib/config";
 
 export const metadata: Metadata = {
-  title: "Daftar | Dims Internet",
+  title: "Daftar | Indihome Internet",
   description: "Isi data, lokasi, dan foto rumah untuk mengajukan pendaftaran IndiHome."
 };
 
